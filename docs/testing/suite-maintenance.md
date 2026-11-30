@@ -18,11 +18,11 @@ The valid ticket returns HTTP 200 and makes one Bedrock call. The blank ticket r
 
 ### Run the release check in Kiro Crew
 
-Open the app repository in a new Crew chat. Start with the accepted suite and its recorded dependency replies. Use the same build, spec and test configuration for all four runs. The runner accepts separate input and mock recordings. Choose free ports and a fresh candidate and result directory for each attempt. The replays run offline with passthrough disabled.
+In a new Crew chat, select the app repository using the project folder below the message box. Keep the same chat open for the follow-ups. Start with the accepted suite and its recorded dependency replies. Use the same build, spec and test configuration for all four runs. The runner accepts separate input and mock recordings. Choose free ports and a fresh candidate and result directory for each attempt. The replays run offline with passthrough disabled.
 
 **Check the baseline.**
 
-> Run the tests we already have with proxymock and show me what they cover
+> I added ticket summaries. Run our existing proxymock tests. Do they cover summaries?
 
 Look at the covered operations as well as the assertion count. The original suite covers chat and health. A passing baseline leaves the new summary operation untested.
 
