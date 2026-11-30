@@ -52,10 +52,8 @@ def chat(port):
         if not summary and len(turns) >= 20:
             print("This conversation has reached 20 turns. Use /summary or /new.\n")
             continue
-        payload = {"prompt": "Write a handoff using this conversation. Distinguish advice from steps the customer tried."
-                   if summary else message}
-        if turns:
-            payload["turns"] = turns
+        prompt = "In one short paragraph, explain what I tried and what is still unresolved." if summary else message
+        payload = {"prompt": prompt, "turns": turns}
         try:
             if summary:
                 answer = request(port, "/api/chat/summary", payload, "summary")

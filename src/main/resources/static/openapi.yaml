@@ -30,7 +30,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: Bedrock failed or returned no text
+          description: Bedrock failed, returned no text, or reached its output limit
           content:
             application/json:
               schema:
@@ -61,7 +61,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
-          description: Bedrock failed or returned no text
+          description: Bedrock failed, returned no text, or reached its output limit
           content:
             application/json:
               schema:
@@ -104,7 +104,7 @@ components:
         turns:
           type: array
           nullable: true
-          description: Completed exchanges from this conversation, oldest first.
+          description: Use conversational replies with a larger output budget. Send an empty array for the first message, then include each completed exchange oldest first.
           maxItems: 20
           items:
             type: object

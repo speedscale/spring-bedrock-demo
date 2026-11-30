@@ -69,7 +69,7 @@ With the server running, open a terminal in this repository and run:
 
 Type your question at `You>`. Tell the assistant what happened when you tried its advice. Type `/summary` to turn the exchange into a handoff for a support agent. You can keep talking, start over with `/new`, or leave with `/exit`. The Python 3 client keeps up to 20 completed exchanges in memory and sends them with follow-ups. Each message and summary uses the server's configured Bedrock model. Use `./chat --port PORT_NUMBER` if the server listens on a different port.
 
-`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` returns `{"summary":"..."}`. Both accept a nonblank `prompt` of up to 4000 characters and optional `turns`, an ordered array of previous `{"user":"...","assistant":"..."}` exchanges. The API stores no session state. Invalid requests return HTTP 400. Bedrock failures or empty model responses return HTTP 503 with `{"error":"..."}`.
+`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` returns `{"summary":"..."}`. Both accept a nonblank `prompt` of up to 4000 characters. For a conversation, send `turns: []` on the first request and include previous `{"user":"...","assistant":"..."}` exchanges in order on subsequent requests. The API stores no session state. Invalid requests return HTTP 400. Bedrock failures, empty responses, and replies cut off at the model's token limit return HTTP 503 with `{"error":"..."}`.
 
 ## Generate demo traffic in Kubernetes
 

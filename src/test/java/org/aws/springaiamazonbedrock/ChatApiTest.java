@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -171,6 +172,15 @@ class ChatApiTest {
         when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(
                 List.of(new Generation(new AssistantMessage(" ")))));
         assertThat(post("{\"prompt\":\"hello\"}").getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    void rejectsTruncatedTicketHandoffs() {
+        var metadata = ChatGenerationMetadata.builder().finishReason("max_tokens").build();
+        var partial = new Generation(new AssistantMessage("Customer tried the"), metadata);
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(partial)));
+        assertThat(post("/api/chat/summary", "{\"prompt\":\"Summarize my ticket\",\"turns\":[]}")
+                .getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     @Test
