@@ -16,11 +16,27 @@ curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:14193/api/chat/summary \
 
 The valid ticket returns HTTP 200 and makes one Bedrock call. The blank ticket returns HTTP 400 before making a dependency call. Stop the recorder, review the recorded responses and redaction, and retain the matching outbound Bedrock pair beside the two inbound cases. Use sample ticket text without personal data.
 
-Use this prompt in Kiro Crew. Supply the fresh recording path when asked.
+### Run the release check in Kiro Crew
 
-> Add the new ticket-summary recording to the existing suite. Keep every original test and mock. Replay the combined suite and show what changed in OpenAPI coverage.
+Open the app repository in a new Crew chat. Start with the accepted suite and its recorded dependency replies. Use the same build, spec and test configuration for all four runs. The runner accepts separate input and mock recordings. Choose free ports and a fresh candidate and result directory for each attempt. The replays run offline with passthrough disabled.
 
-Build a separate candidate with [the existing copy helper](#assemble-a-candidate). If you replay that candidate with the old mocks, the summary request should fail because the mock has no matching response. Supply the captured Bedrock pair and rerun the full suite. Compare the passing baseline and candidate using the same OpenAPI file and app revision. Show the newly exercised operation and the remaining error-path gaps. Leave the candidate for review.
+**Check the baseline.**
+
+> Run the tests we already have with proxymock and show me what they cover
+
+Look at the covered operations as well as the assertion count. The original suite covers chat and health. A passing baseline leaves the new summary operation untested.
+
+**Test the new behavior.** Give Crew the reviewed capture folder from the recording step above. It contains the valid summary case, the blank ticket and one matching Bedrock exchange. Use the copy helper to build a separate candidate. For this first replay, serve only the original dependency mocks.
+
+> Replay the recorded summary cases with the existing mocks.
+
+Inspect the native comparison for the valid ticket. It expects HTTP 200. An observed 503 and a Bedrock mock miss explain why the offline replay failed. Keep the expected 200.
+
+**Fix the test harness.**
+
+> Add the missing Bedrock reply. Rerun the suite twice and compare coverage.
+
+Use the candidate as both the request recording and the dependency recording. Compare both passing runs to the passing baseline. Inspect the added cases and verify the original pair hashes before accepting the candidate. If Crew omits the review details, ask “Show me what changed in the recording.” Operation coverage measures which routes were exercised. Review summary accuracy against the ticket separately.
 
 ## Earlier rehearsal on the chat operation
 
