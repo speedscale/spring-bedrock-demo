@@ -77,7 +77,7 @@ class ChatApiTest {
                 .thenThrow(new IllegalStateException("test failure"))
                 .thenReturn(question, handoff, advice);
 
-        var client = new ProcessBuilder("./chat", "--port", String.valueOf(port))
+        var client = new ProcessBuilder("./ticket-chat", "--port", String.valueOf(port))
                 .redirectErrorStream(true).start();
         try {
             try (var input = client.outputWriter(StandardCharsets.UTF_8)) {
