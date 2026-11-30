@@ -1,7 +1,9 @@
 package org.aws.springaiamazonbedrock;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,12 +30,16 @@ import org.yaml.snakeyaml.Yaml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.ai.model.chat=none")
 class ChatApiTest {
+    @LocalServerPort
+    private int port;
+
     @Autowired
     private TestRestTemplate http;
 
@@ -58,6 +65,53 @@ class ChatApiTest {
         assertThat(prompt.getValue().getInstructions().getFirst().getMessageType()).isEqualTo(MessageType.SYSTEM);
         assertThat(prompt.getValue().getInstructions().getLast().getText()).isEqualTo("How do I reset my password?");
         assertContractResponse("200", response.getBody());
+    }
+
+    @Test
+    void terminalKeepsCompletedTurnsForFollowUpsAndTicketHandoffs() throws Exception {
+        var advice = new ChatResponse(List.of(new Generation(new AssistantMessage("Try a fresh link."))));
+        var question = new ChatResponse(List.of(new Generation(new AssistantMessage("What error do you see?"))));
+        var handoff = new ChatResponse(List.of(new Generation(new AssistantMessage("A fresh link failed."))));
+        when(model.call(any(Prompt.class))).thenReturn(advice)
+                .thenThrow(new IllegalStateException("test failure"))
+                .thenReturn(question, handoff, advice);
+
+        var client = new ProcessBuilder("./chat", "--port", String.valueOf(port))
+                .redirectErrorStream(true).start();
+        try {
+            try (var input = client.outputWriter(StandardCharsets.UTF_8)) {
+                input.write("I can't sign in.\nFailed request\nI tried that link.\n/summary\n/new\nDifferent issue\n/exit\n");
+            }
+            assertThat(client.waitFor(15, TimeUnit.SECONDS)).isTrue();
+            assertThat(new String(client.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                    .contains("Support> Try a fresh link.", "HTTP 503", "Support> What error do you see?",
+                            "Ticket summary> A fresh link failed.", "New conversation.");
+            assertThat(client.exitValue()).isZero();
+        } finally {
+            client.destroyForcibly();
+        }
+        var calls = ArgumentCaptor.forClass(Prompt.class);
+        verify(model, times(5)).call(calls.capture());
+        var prompts = calls.getAllValues();
+        var followUp = prompts.get(2).getInstructions();
+        assertThat(followUp).extracting(m -> m.getMessageType()).containsExactly(
+                MessageType.SYSTEM, MessageType.USER, MessageType.ASSISTANT, MessageType.USER);
+        assertThat(followUp.subList(1, 4)).extracting(m -> m.getText())
+                .containsExactly("I can't sign in.", "Try a fresh link.", "I tried that link.");
+        var summary = prompts.get(3).getInstructions();
+        assertThat(summary.getFirst().getText()).contains("Summarize the support ticket");
+        assertThat(summary.subList(1, summary.size() - 1)).extracting(m -> m.getText())
+                .containsExactly("I can't sign in.", "Try a fresh link.", "I tried that link.", "What error do you see?");
+        assertThat(prompts.get(4).getInstructions()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[null]", "[{}]", "[{\"user\":\"Hi\",\"assistant\":\"  \"}]",
+            "[{\"system\":\"Other rules\",\"assistant\":\"Hi\"}]"})
+    void rejectsInvalidTurnsBeforeCallingBedrock(String turns) {
+        var response = post("{\"prompt\":\"Hello\",\"turns\":" + turns + "}");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(model);
     }
 
     @Test

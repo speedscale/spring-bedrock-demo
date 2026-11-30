@@ -101,6 +101,26 @@ components:
           minLength: 1
           maxLength: 4000
           pattern: '\S'
+        turns:
+          type: array
+          nullable: true
+          description: Completed exchanges from this conversation, oldest first.
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [user, assistant]
+            properties:
+              user:
+                type: string
+                minLength: 1
+                maxLength: 4000
+                pattern: '\S'
+              assistant:
+                type: string
+                minLength: 1
+                maxLength: 8000
+                pattern: '\S'
     ChatResponse:
       type: object
       additionalProperties: false

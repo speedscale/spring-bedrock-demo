@@ -1,6 +1,6 @@
 # Spring Bedrock Demo
 
-A Java 21 Spring Boot API that sends support questions to Amazon Bedrock Converse. Forked from [AWS's Spring AI Bedrock sample](https://github.com/aws-samples/sample-springai-amazonbedrock), with the interactive console, temperature examples, and RAG removed. One process, one cloud dependency, no database.
+A Java 21 Spring Boot API and terminal chat for troubleshooting support issues with Amazon Bedrock Converse. Forked from [AWS's Spring AI Bedrock sample](https://github.com/aws-samples/sample-springai-amazonbedrock). The server has one cloud dependency and no database.
 
 ## Architecture
 
@@ -59,7 +59,17 @@ curl --fail http://localhost:8080/api/chat \
 ./scripts/smoke-test.sh
 ```
 
-`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` accepts a support ticket as the `prompt` and returns `{"summary":"..."}`. Invalid requests return HTTP 400; Bedrock failures or empty model responses return HTTP 503 with `{"error":"..."}`. Requests accept only a nonblank `prompt`, up to 4000 characters. Each request is independent, with no conversation history or streaming.
+### Talk to the support assistant
+
+With the server running, open a terminal in this repository and run:
+
+```bash
+./chat
+```
+
+Type your question at `You>`. Tell the assistant what happened when you tried its advice. Type `/summary` to turn the exchange into a handoff for a support agent. You can keep talking, start over with `/new`, or leave with `/exit`. The Python 3 client keeps up to 20 completed exchanges in memory and sends them with follow-ups. Each message and summary uses the server's configured Bedrock model. Use `./chat --port PORT_NUMBER` if the server listens on a different port.
+
+`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` returns `{"summary":"..."}`. Both accept a nonblank `prompt` of up to 4000 characters and optional `turns`, an ordered array of previous `{"user":"...","assistant":"..."}` exchanges. The API stores no session state. Invalid requests return HTTP 400. Bedrock failures or empty model responses return HTTP 503 with `{"error":"..."}`.
 
 ## Generate demo traffic in Kubernetes
 
