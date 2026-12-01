@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+import argparse
+import http.client
+import json
+import os
+import sys
+
+
+def request(port, path, payload, field):
+    connection = http.client.HTTPConnection("localhost", port, timeout=60)
+    try:
+        connection.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        data = json.loads(response.read())
+        if not isinstance(data, dict):
+            raise ValueError("The server returned an unexpected response.")
+        if response.status != 200:
+            raise ValueError(f"HTTP {response.status}: {data.get('error', response.reason)}")
+        answer = data.get(field)
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("The app returned an empty reply.")
+        return answer
+    finally:
+        connection.close()
+
+
+def display(text):
+    return "".join(c for c in text if c.isprintable() or c in "\n\t")
+
+
+def chat(port):
+    turns = []
+    print("Support chat   /summary   /new   /exit\n")
+    while True:
+        try:
+            message = input("You> ").strip()
+        except EOFError:
+            print()
+            return
+        if not message:
+            continue
+        if message == "/exit":
+            return
+        if message == "/new":
+            turns.clear()
+            print("New conversation.\n")
+            continue
+        summary = message == "/summary"
+        if summary and not turns:
+            print("Start the conversation first.\n")
+            continue
+        if not summary and len(turns) >= 20:
+            print("This conversation has reached 20 turns. Use /summary or /new.\n")
+            continue
+        prompt = "In one short paragraph, explain what I tried and what is still unresolved." if summary else message
+        payload = {"prompt": prompt, "turns": turns}
+        try:
+            if summary:
+                answer = request(port, "/api/chat/summary", payload, "summary")
+                label = "Ticket summary"
+            else:
+                answer = request(port, "/api/chat", payload, "response")
+                turns.append({"user": message, "assistant": answer})
+                label = "Support"
+            print(f"\n{label}> {display(answer)}\n")
+        except ConnectionRefusedError:
+            print(f"Could not connect to the app on localhost:{port}. Start the server and try again.\n")
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            print(f"Request failed: {display(str(error))}\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Talk to the local support app.")
+    parser.add_argument("--port", type=int, default=os.environ.get("PORT", "8080"))
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("--port must be between 1 and 65535")
+    if sys.stdin.isatty():
+        try:
+            import readline  # Enable editing at the prompt on Unix terminals.
+        except ImportError:
+            pass
+    try:
+        chat(args.port)
+    except KeyboardInterrupt:
+        print()

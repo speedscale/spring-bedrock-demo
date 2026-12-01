@@ -1,96 +1,102 @@
-# Add local traffic to an existing suite
+# Add a new feature to a recorded suite
 
-## Cover the new ticket-summary operation
+The app has a new operation. `POST /api/chat/summary` turns a support conversation into a handoff for the next agent. The accepted recording in `proxymock/recordings/support-chat` covers `POST /api/chat` and `GET /actuator/health`, so the suite can pass while summaries are broken.
 
-`POST /api/chat/summary` returns a concise summary of a support ticket for an agent. The accepted recording covers `POST /api/chat` and `GET /actuator/health`. Replay the accepted suite against the app with ticket summaries enabled and use the checked-in OpenAPI spec for the baseline. The summary operation should appear as a coverage gap.
+This guide records one real conversation, adds it to a copy of the suite and replays the copy offline. You need proxymock, Java 21, Python 3 and the built app (`./scripts/build-app.sh`). Recording calls Bedrock, so it needs AWS credentials with model access and each message is a paid call. The replays use dummy credentials and make no AWS calls.
 
-Record a valid sample ticket and a blank ticket through the inbound recording proxy. Use the [capture command below](#review-the-local-capture), a fresh output directory, and an authorized dev account. Wait for the local app to be ready before sending requests.
+## Run it in Kiro Crew
+
+Open this repository as the project in a new Crew chat and keep the same chat for every prompt. Read each command and result before you send the next one.
+
+> Run the tests we already have with proxymock and show me what they cover
+
+The accepted suite has 10 cases and 40 assertions. Look at the operation coverage as well as the verdict. `POST /api/chat/summary` has zero requests.
+
+> Start recording traffic for my app with proxymock.
+
+Crew starts the app under the recorder and tells you which port to use. In your own terminal, run the chat client through that port.
 
 ```bash
-curl -fsS http://127.0.0.1:14193/api/chat/summary \
-  -H 'Content-Type: application/json' \
-  -d '{"prompt":"The reset link worked, but the app rejects the new password."}'
-curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:14193/api/chat/summary \
-  -H 'Content-Type: application/json' -d '{"prompt":""}'
+./ticket-chat --port 14193
 ```
 
-The valid ticket returns HTTP 200 and makes one Bedrock call. The blank ticket returns HTTP 400 before making a dependency call. Stop the recorder, review the recorded responses and redaction, and retain the matching outbound Bedrock pair beside the two inbound cases. Use sample ticket text without personal data.
+Describe a problem, answer the assistant's reply, then type `/summary` and `/exit`. Use made-up account details.
 
-Use this prompt in Kiro Crew. Supply the fresh recording path when asked.
+> Stop recording and show me what we captured.
 
-> Add the new ticket-summary recording to the existing suite. Keep every original test and mock. Replay the combined suite and show what changed in OpenAPI coverage.
+Check the routes and statuses, and confirm each app request has a matching Bedrock reply.
 
-Build a separate candidate with [the existing copy helper](#assemble-a-candidate). If you replay that candidate with the old mocks, the summary request should fail because the mock has no matching response. Supply the captured Bedrock pair and rerun the full suite. Compare the passing baseline and candidate using the same OpenAPI file and app revision. Show the newly exercised operation and the remaining error-path gaps. Leave the candidate for review.
+> Add these requests to a copy of our suite. Try it with the existing mocks.
 
-## Earlier rehearsal on the chat operation
+This run should fail. The old recording has no Bedrock reply for your conversation and passthrough is off, so the new requests return HTTP 503 where the recording has 200. The original cases still pass.
 
-The accepted `support-chat` suite has 10 inbound cases and two Bedrock responses used during replay. This example adds a new question to the existing `POST /api/chat` endpoint and checks the 4,000-character input limit. Application code and the OpenAPI contract stay at the same revision.
+> Use the Bedrock replies from my capture. Run the full suite twice.
 
-The additions are synthetic demo traffic recorded locally against a dev Bedrock account on November 18, 2026. The successful response is the response captured from that call. It is frozen for repeatable integration testing; it does not establish model quality or whether a future live model will give the same answer. Authorization and session-token headers were redacted at capture time. No IHG traffic is included.
+Both runs should pass with zero mock misses and zero passthrough calls.
 
-[Native rehearsal results](maintenance-report.md) show the expected failure and two passing expanded runs.
+> Show what changed from the original suite, including OpenAPI coverage.
 
-## Review the local capture
+## Run it by hand
 
-The new pairs are in `proxymock/recordings/support-chat-local-additions/`. Review the inbound success response, its outbound Bedrock request and response, and the validation rejection. The new support question is `How can I change the email address on my account?`. The boundary request has 4,001 `x` characters and returns HTTP 400.
-
-To collect a different scenario, launch the app directly under `proxymock record` from this repository, using a fresh output directory and a reviewed DLP policy. With Java 21, your authorized dev credentials in the environment, and the app built:
+These are the commands behind the prompts. The runner defaults to ports 8080 and 4140. Set the two port variables if the app is already running on 8080.
 
 ```bash
-proxymock --config "$DEMO_CONFIG" --context my-context record \
-  --out proxymock/recordings/my-local-additions \
+export PROXYMOCK_IT_APP_PORT=18194 PROXYMOCK_IT_PROXY_PORT=14194
+./scripts/proxymock-it.sh baseline
+```
+
+Read `proxymock/results/baseline/summary.json` and `coverage-replayed.json`.
+
+Set `AWS_PROFILE` to a profile with Bedrock access, then record. Requests sent to port 14193 are captured along with the Bedrock calls they cause.
+
+```bash
+export AWS_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true
+eval "$(aws configure export-credentials --profile "$AWS_PROFILE" --format env)"
+PORT=18191 SERVER_ADDRESS=127.0.0.1 proxymock record --no-cert-install \
+  --out proxymock/tmp/capture \
   --dlp-config proxymock/dlprules/spring-bedrock-demo-capture.json \
-  --svc-name spring-bedrock-demo \
+  --svc-name spring-bedrock-demo --app-host 127.0.0.1 \
   --app-port 18191 --proxy-in-port 14193 --proxy-out-port 14190 \
   -- "$JAVA_HOME/bin/java" -jar target/app.jar
 ```
 
-Send requests through port 14193 so both inbound traffic and outbound dependencies are captured. Stop the recorder after the scenario. A live success makes a paid Bedrock call. Review headers, decoded bodies and metadata before sharing or adding fixtures to Git. Keep real credentials and private configuration outside the repository. Use the appropriate explicit CLI config/context for your environment.
+Check `http://127.0.0.1:18191/actuator/health` directly so health probes stay out of the capture. Run `./ticket-chat --port 14193` in a second terminal, then stop the recorder with Ctrl-C.
 
-## Assemble a candidate
-
-Use a new output directory. The helper copies Markdown RRPairs, rejects duplicate filenames or UUIDs and refuses to overwrite an existing candidate. It records source labels, UUIDs and SHA-256 hashes in `provenance.json`; both input recordings remain unchanged. Binary-protocol fixtures require a separate workflow.
+Copy the accepted suite and the capture into a new candidate. The helper refuses to overwrite an existing directory, rejects duplicate files or UUIDs, and writes each file's source and SHA-256 hash to `provenance.json`. Both inputs stay unchanged.
 
 ```bash
 python3 scripts/extend-recording.py \
-  proxymock/recordings/support-chat \
-  proxymock/recordings/support-chat-local-additions \
-  proxymock/tmp/support-chat-maintained
-export PROXYMOCK_IT_RECORDING=proxymock/tmp/support-chat-maintained
-export PROXYMOCK_IT_APP_PORT=18191
-export PROXYMOCK_IT_PROXY_PORT=14191
+  proxymock/recordings/support-chat proxymock/tmp/capture proxymock/tmp/candidate
+export PROXYMOCK_IT_RECORDING=proxymock/tmp/candidate
 ```
 
-Check that each original RRPair has the same bytes in the candidate. Keep generated candidates and results out of Git; commit the reviewed additions and reusable instructions.
-
-## Demonstrate the missing dependency
-
-Run the expanded inbound suite against the original mocks:
+Replay the candidate against the original mocks, then against its own mocks twice. Each run needs a new name.
 
 ```bash
 PROXYMOCK_IT_MOCK_RECORDING=proxymock/recordings/support-chat \
-  scripts/proxymock-it.sh maintenance-old-mocks
-```
-
-The new successful question has no matching Bedrock response in the old recording. With passthrough disabled, it returns HTTP 503 instead of the recorded 200 and fails two assertions. Inspect the native replay verdict, assertion failures and mock MISS evidence. Leave the expected response unchanged. That failed run reports higher status coverage because it exercised an error response; the failed expectation still disqualifies the candidate.
-
-Then use the expanded mocks and repeat the complete suite:
-
-```bash
-scripts/proxymock-it.sh maintenance-a
-scripts/proxymock-it.sh maintenance-b
+  ./scripts/proxymock-it.sh candidate-old-mocks
+./scripts/proxymock-it.sh candidate-1
+./scripts/proxymock-it.sh candidate-2
 python3 scripts/proxymock-it-report.py report \
-  proxymock/results/maintenance-a proxymock/results/maintenance-b
+  proxymock/results/candidate-1 proxymock/results/candidate-2
 ```
 
-The candidate contains the original 10 inbound cases plus the two new cases. All 12 must pass with three Bedrock HITs, zero MISSes and zero passthrough calls. Local replay uses dummy credentials and captured dependency responses. A passing candidate still needs human review before it becomes the accepted suite.
+## What to expect
 
-## Maintain the suite as behavior changes
+A conversation with two messages and one summary adds three app requests and three Bedrock replies. In our run the candidate had 13 cases and 52 assertions. With the original mocks, the three new requests failed with three mock misses. With the captured mocks, both runs passed all 52 assertions with five Bedrock hits.
 
-Capture each new scenario into its own directory. Review request coverage and the behavior being asserted before copying it into a candidate. A new input on an existing operation can improve scenario coverage without changing OpenAPI coverage percentages. This addition keeps coverage at 2/2 operations, 3/5 documented statuses and 4/7 fields; HTTP 503 remains a gap.
+| Suite | Operations | Statuses | Fields |
+|---|---|---|---|
+| Accepted | 2 of 3 | 3 of 8 | 4 of 10 |
+| Candidate | 3 of 3 | 4 of 8 | 5 of 10 |
 
-When an intentional API or dependency change alters an existing expectation, review that expectation as a separate change with its reason and captured evidence. Keep the prior recording available for comparison. Do not replace expected responses with observed failures to obtain a passing run. Run the complete candidate twice at a fixed application and contract revision, then review the diff and validation evidence together.
+Your counts depend on how long the conversation is. The failed run reports higher status coverage because its 503 responses count as exercised statuses. Take coverage from the passing runs.
 
-## Run the workflow in Kiro Crew
+## Review before you accept the candidate
 
-Open this repository as the Crew workspace. Give it the prompt in [crew-maintenance-prompt.md](crew-maintenance-prompt.md). The recording and runner are prepared inputs; the agent assembles and validates the candidate. Inspect the actual terminal results and approve the candidate diff before promoting it. An edited video should disclose prepared fixtures and any omitted waiting.
+- Read the captured headers and bodies for anything that should have been redacted. The capture policy redacts authorization and session-token headers.
+- Confirm the original pairs have the same hashes in `provenance.json` as in `proxymock/recordings/support-chat.sha256.json`.
+- Read the new expected responses. A recorded Bedrock reply is frozen so the test repeats. It says nothing about what a later model call will return, and operation coverage does not tell you the summary is accurate.
+- Leave expected responses alone when a run fails. Find out whether the app or the test setup is wrong first.
+
+`proxymock/tmp` and `proxymock/results` are ignored by Git. Commit a candidate as the accepted suite only after someone has reviewed it.

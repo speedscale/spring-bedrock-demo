@@ -58,6 +58,21 @@ class BedrockRequestTest {
                 .isEqualTo("How do I reset my password?");
     }
 
+    @Test
+    void usesConversationBudgetAndRolesOnTheBedrockWire() throws Exception {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        String body = """
+                {"prompt":"It still fails.","turns":[{"user":"How do I sign in?","assistant":"Try the reset link."}]}
+                """;
+        var response = http.postForEntity("/api/chat", new HttpEntity<>(body, headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var request = json.readTree(REQUEST.get());
+        assertThat(request.path("inferenceConfig").path("maxTokens").asInt()).isEqualTo(2048);
+        assertThat(request.path("inferenceConfig").has("temperature")).isFalse();
+        assertThat(request.path("messages").findValuesAsText("role")).containsExactly("user", "assistant", "user");
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class Config {
         @Bean
