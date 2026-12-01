@@ -2,6 +2,8 @@
 
 **PASS: both unchanged runs agree.** Java 21, proxymock v2.5.1322.
 
+These runs used the API contract at app revision `0990c42`, before ticket summaries were added. The same suite against the current contract reports 2/3 operations, 3/8 statuses and 4/10 fields. The [suite-maintenance guide](suite-maintenance.md) covers the new operation.
+
 | Result | Run 1 | Run 2 |
 | --- | --- | --- |
 | Status and body | 10/10 | 10/10 |
