@@ -1,0 +1,13 @@
+# Settings for 'proxymock ci run', the check a developer or coding agent runs
+# from the repository root: it builds the app from the default branch and from
+# the working tree, replays proxymock/recordings/support-chat at both and fails
+# on any response that differs. Read as committed where the branch forked from
+# the default branch, so change them in a pull request.
+version: 1
+in: proxymock/recordings/support-chat
+build: scripts/build-app.sh
+# The replay profile is config/application-replay.properties.
+appCommand: PORT=18195 SPRING_PROFILES_ACTIVE=replay java -jar target/app.jar
+appPort: 18195
+mock: true
+mockPort: 14195
