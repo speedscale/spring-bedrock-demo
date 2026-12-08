@@ -1,6 +1,57 @@
 # Spring Bedrock Demo
 
-A Java 21 Spring Boot API that sends support questions to Amazon Bedrock Converse. Forked from [AWS's Spring AI Bedrock sample](https://github.com/aws-samples/sample-springai-amazonbedrock), with the interactive console, temperature examples, and RAG removed. One process, one cloud dependency, no database.
+A Java 21 Spring Boot API and terminal chat for troubleshooting support issues with Amazon Bedrock Converse. Forked from [AWS's Spring AI Bedrock sample](https://github.com/aws-samples/sample-springai-amazonbedrock). The server has one cloud dependency and no database.
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Run locally](#run-locally)
+- [Architecture](#architecture)
+- [Recorded-traffic integration tests](#recorded-traffic-integration-tests)
+- [Maintain an existing suite in Kiro Crew](#maintain-an-existing-suite-in-kiro-crew)
+- [Generate demo traffic in Kubernetes](#generate-demo-traffic-in-kubernetes)
+- [API contract and CI](#api-contract-and-ci)
+- [Kubernetes](#kubernetes)
+- [License](#license)
+
+## Prerequisites
+
+| Task | Requirements |
+| --- | --- |
+| Run the app and chat | JDK 21, AWS credentials with Bedrock access, Python 3 (chat client), curl. AWS CLI v2 if you use `AWS_PROFILE`. |
+| Recorded-traffic tests | Java 21, Python 3, curl, lsof, proxymock. No AWS access needed. |
+| Kubernetes demo traffic | kubectl pointed at your demo cluster, with the app deployed. |
+
+## Run locally
+
+Install JDK 21 and configure AWS credentials with access to Bedrock. The application uses the AWS SDK default credential chain. When `AWS_PROFILE` is set, the launcher uses AWS CLI v2 and Python 3 to export that profile's current credentials into the JVM environment without writing them to disk.
+
+```bash
+export AWS_PROFILE=your-profile
+./scripts/build-app.sh
+./scripts/run-app.sh
+```
+
+Set `JAVA_HOME` to your JDK 21 installation. The API listens on port 8080. Override `PORT`, `AWS_REGION`, or `BEDROCK_MODEL_ID` as needed. The defaults are `us-east-1` and `us.anthropic.claude-sonnet-5-5`; the model must be available in your account. Each successful chat request makes a paid Bedrock call.
+
+```bash
+curl --fail http://localhost:8080/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"How do I reset my password?"}'
+./scripts/smoke-test.sh
+```
+
+### Talk to the support assistant
+
+With the server running, open a terminal in this repository and run:
+
+```bash
+./ticket-chat
+```
+
+Type your question at `You>`. Tell the assistant what happened when you tried its advice. Type `/summary` to turn the exchange into a handoff for a support agent. You can keep talking, start over with `/new`, or leave with `/exit`. The Python 3 client keeps up to 20 completed exchanges in memory and sends them with follow-ups. Each message and summary uses the server's configured Bedrock model. Use `./ticket-chat --port PORT_NUMBER` if the server listens on a different port.
+
+`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` returns `{"summary":"..."}`. Both accept a nonblank `prompt` of up to 4000 characters. For a conversation, send `turns: []` on the first request and include previous `{"user":"...","assistant":"..."}` exchanges in order on subsequent requests. The API stores no session state. Invalid requests return HTTP 400. Bedrock failures, empty responses, and replies cut off at the model's token limit return HTTP 503 with `{"error":"..."}`.
 
 ## Architecture
 
@@ -39,27 +90,6 @@ The saved suite was validated twice with Java 21 and released proxymock `v2.5.13
 ## Maintain an existing suite in Kiro Crew
 
 Follow the [suite-maintenance guide](docs/testing/suite-maintenance.md) to record the new ticket-summary operation and its Bedrock response, add both to the accepted suite, and compare OpenAPI coverage.
-
-## Run locally
-
-Install JDK 21 and configure AWS credentials with access to Bedrock. The application uses the AWS SDK default credential chain. When `AWS_PROFILE` is set, the launcher uses AWS CLI v2 and Python 3 to export that profile's current credentials into the JVM environment without writing them to disk.
-
-```bash
-export AWS_PROFILE=your-profile
-./scripts/build-app.sh
-./scripts/run-app.sh
-```
-
-Set `JAVA_HOME` to your JDK 21 installation. The API listens on port 8080. Override `PORT`, `AWS_REGION`, or `BEDROCK_MODEL_ID` as needed. The defaults are `us-east-1` and `us.anthropic.claude-sonnet-5-5`; the model must be available in your account. Each successful chat request makes a paid Bedrock call.
-
-```bash
-curl --fail http://localhost:8080/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"prompt":"How do I reset my password?"}'
-./scripts/smoke-test.sh
-```
-
-`POST /api/chat` returns `{"response":"..."}`. `POST /api/chat/summary` accepts a support ticket as the `prompt` and returns `{"summary":"..."}`. Invalid requests return HTTP 400; Bedrock failures or empty model responses return HTTP 503 with `{"error":"..."}`. Requests accept only a nonblank `prompt`, up to 4000 characters. Each request is independent, with no conversation history or streaming.
 
 ## Generate demo traffic in Kubernetes
 

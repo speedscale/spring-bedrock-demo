@@ -19,11 +19,11 @@ public class ChatController {
 
     @PostMapping("/api/chat")
     public ChatResponse chat(@Valid @RequestBody ChatRequest request) {
-        return new ChatResponse(chatService.chat(request.prompt()));
+        return new ChatResponse(chatService.chat(request));
     }
 
     @PostMapping("/api/chat/summary")
     public SummaryResponse summarize(@Valid @RequestBody ChatRequest request) {
-        return new SummaryResponse(chatService.summarize(request.prompt()));
+        return new SummaryResponse(chatService.summarize(request));
     }
 }
