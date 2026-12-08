@@ -1,23 +1,13 @@
-# Written by 'proxymock ci init --check'. 'proxymock ci run', the pipeline and the
-# coding-agent hook test the code with these settings, read as they are where
-# the branch forked from the default branch. Change them, the baseline and the
-# mock and test rules in a merge request.
-#
-# Java 21 comes from JAVA21_HOME, else the Homebrew JDK 21, else PATH, as in
-# scripts/proxymock-it.sh. The build and the app get none of the caller's AWS
-# profile, session token or model override; the app gets dummy credentials.
-appCommand: >-
-  env -u AWS_PROFILE -u AWS_SESSION_TOKEN -u BEDROCK_MODEL_ID
-  PATH="${JAVA21_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}/bin:$PATH"
-  PORT=18195 AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=dummy-access-key
-  AWS_SECRET_ACCESS_KEY=dummy-secret-key AWS_EC2_METADATA_DISABLED=true
-  java -jar target/app.jar
-appPort: 18195
-build: >-
-  env -u JAVA_HOME -u AWS_PROFILE -u AWS_SESSION_TOKEN -u BEDROCK_MODEL_ID
-  PATH="${JAVA21_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}/bin:$PATH"
-  scripts/build-app.sh
+# Settings for 'proxymock ci run', the check a developer or coding agent runs
+# from the repository root: it builds the app from the default branch and from
+# the working tree, replays proxymock/recordings/support-chat at both and fails
+# on any response that differs. Read as committed where the branch forked from
+# the default branch, so change them in a pull request.
+version: 1
 in: proxymock/recordings/support-chat
+build: scripts/build-app.sh
+# The replay profile is config/application-replay.properties.
+appCommand: PORT=18195 SPRING_PROFILES_ACTIVE=replay java -jar target/app.jar
+appPort: 18195
 mock: true
 mockPort: 14195
-version: 1
