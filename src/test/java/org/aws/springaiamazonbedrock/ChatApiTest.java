@@ -147,6 +147,8 @@ class ChatApiTest {
     void rejectsOversizedPromptBeforeCallingBedrock() throws Exception {
         var response = post(json.writeValueAsString(Map.of("prompt", "x".repeat(4001))));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(json.readTree(response.getBody()).path("error").asText())
+                .isEqualTo("prompt must be at most 4000 characters");
         verifyNoInteractions(model);
     }
 
