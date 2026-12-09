@@ -29,6 +29,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: The endpoint accepts only POST
+          headers:
+            Allow:
+              description: The supported methods
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The request Content-Type is not application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Bedrock failed, returned no text, or reached its output limit
           content:
@@ -56,6 +73,23 @@ paths:
                 $ref: '#/components/schemas/SummaryResponse'
         '400':
           description: Missing, blank, oversized, malformed, or unknown input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: The endpoint accepts only POST
+          headers:
+            Allow:
+              description: The supported methods
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The request Content-Type is not application/json
           content:
             application/json:
               schema:
