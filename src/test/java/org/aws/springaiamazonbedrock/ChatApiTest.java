@@ -23,6 +23,7 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -181,6 +182,29 @@ class ChatApiTest {
         when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(partial)));
         assertThat(post("/api/chat/summary", "{\"prompt\":\"Summarize my ticket\",\"turns\":[]}")
                 .getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    void rejectsWrongMethodWithDocumentedError() throws Exception {
+        var response = http.getForEntity("/api/chat", String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(response.getHeaders().getAllow()).contains(HttpMethod.POST);
+        assertThat(json.readTree(response.getBody()).path("error").asText())
+                .isEqualTo("Use POST for this endpoint.");
+        assertContractResponse("405", response.getBody());
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void rejectsNonJsonContentTypeWithDocumentedError() throws Exception {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.TEXT_PLAIN);
+        var response = http.postForEntity("/api/chat", new HttpEntity<>("{\"prompt\":\"hello\"}", headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(json.readTree(response.getBody()).path("error").asText())
+                .isEqualTo("Content-Type must be application/json.");
+        assertContractResponse("415", response.getBody());
+        verifyNoInteractions(model);
     }
 
     @Test
